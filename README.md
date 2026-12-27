@@ -1,38 +1,29 @@
-# To Vredi
+# Ludo Finds
 
-A site in English and Serbian with useful things, chosen by buyer ratings and sales. It shows the full price
-with VAT and customs for Serbia, North Macedonia, Bosnia and Herzegovina and Montenegro, and earns from AliExpress affiliate links.
-The name and address are `name` and `url` in `config.json`.
+Strange, clever and giftable things from Amazon, in English, for shoppers in the US. The earlier Balkan site is saved in the branch `balkan`.
 
 ## It runs by itself
 
-Every day around 05:23-06:23 Skopje time: new prices, sold-out products removed, up to 3 new products online (12 on the first day), then a
-phone notification. Nobody approves anything. A product needs 94% positive ratings and 500 orders, passes a list of blocked types and
-brands, and an AI check. Tests run before every publish. If one fails, the old site stays online and the phone gets a message.
+Every day at 05:23 UTC the site is tested and rebuilt with a new find of the day, finds dated today go online, and a phone notification goes out.
+If a test fails, the old site stays online and the phone gets a message. New finds are added to `data/finds.json`; a later date in `added` puts one in the queue.
 
-To sell something new, add a category with its English and Serbian name to `categories` and its search words to `searches` in `config.json`.
+## Settings (`config.json`)
 
-To take a product off the site, put the last part of its address into `hide` in `config.json`, for example `"hide": ["glass-oil-sprayer"]`.
+- `amazon_tag`: the Amazon Associates store ID, for example `something-20`. It is public, not a secret. It turns on ad links and the sentence Amazon requires
+- `hide`: finds to take off the site, for example `["toilet-golf"]`
+- `contact`: a public email for the About page, `analytics_token`: Cloudflare Web Analytics
 
 ## Secrets (Settings → Secrets and variables → Actions)
 
-| Name | From |
-|---|---|
-| `ALI_APP_KEY`, `ALI_APP_SECRET`, `ALI_TRACKING_ID` | AliExpress Portals / Open Platform |
-| `GEMINI_API_KEYS` | the same Gemini key Clip Studio uses |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Cloudflare, the same as Clip Studio |
-| `NTFY_TOPIC` | the topic name in the ntfy app |
+`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `NTFY_TOPIC`. Never put them in a file: this repository is public.
 
-Never put them in a file: this repository is public.
+## Amazon rules this site follows
+
+No exact prices, star ratings, reviews or Amazon photos, because those need Amazon's product data access (10 sales in 30 days). Price levels are rough.
+Pictures in `site/img` are our own 3D illustrations, so they can also be used in videos. Links are never shortened or hidden.
 
 ## Files
 
-- `config.json` settings, searches, limits
-- `data/picks.json` 12 researched products shown until the shop is connected. Their pictures (`site/img`) are our own 3D illustrations
-- `data/products.json` real products from the shop, `data/last_run.json` what the last run did
-- `data/tax.json` VAT and customs rules with sources. **Check them every few months**, then update the date in `build.py`
-- `finder/` lookup, choosing, texts, notifications. `build.py` and `site/` the website
-- `dist/feed.json` products with a video hook in both languages, for Clip Studio
-
+`build.py` and `site/` the website, `finder/tell.py` notifications, `dist/feed.json` finds and hooks for Clip Studio, `tools/pictures` the scripts that draw the pictures (Blender, not used by the site).
 On a computer: `python -m unittest discover -s tests` and `python build.py --preview folder`. Python 3.12+, nothing to install.
-Font: Schibsted Grotesk (SIL Open Font License, text in `site/fonts`).
+Font: Archivo (SIL Open Font License, text in `site/fonts`).

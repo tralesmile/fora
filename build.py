@@ -1,259 +1,166 @@
 """Builds the website into dist/.
 
-  python build.py                the real site from data/products.json (our researched picks while it is empty)
+  python build.py                the real site from data/finds.json
   python build.py --preview X    the site in folder X, for looking at it without a server
 """
 import argparse
+import datetime
 import json
 import re
 import shutil
-import sys
 from html import escape
 from pathlib import Path
 from urllib.parse import urlparse
 
-from finder.price import door
-
 ROOT = Path(__file__).parent
-LANGS = ("en", "sr")
-HTML_LANG = {"en": "en", "sr": "sr-Latn"}
-PATHS = {"home": {"en": "/", "sr": "/sr/"}, "customs": {"en": "/customs-calculator/", "sr": "/sr/kalkulator-carine/"},
-         "about": {"en": "/about/", "sr": "/sr/o-nama/"}, "privacy": {"en": "/privacy/", "sr": "/sr/privatnost/"}}
-
-T = {
-    "en": dict(
-        title="Useful things worth buying", lead="Small gadgets chosen by buyer ratings and sales. Every price includes VAT and customs for your country.",
-        desc="Small gadgets chosen by buyer ratings and sales, with the full price including VAT and customs for Serbia, North Macedonia, Bosnia and Montenegro.",
-        nav_all="Products", nav_calc="Customs", nav_about="How it works", skip="Skip to content", sample="Opening soon. These 12 products are chosen from real ratings and sales. Pictures are illustrations, and prices are approximate until the shop links arrive.",
-        deliver="Prices for", latest="All products", all="All", search="Search products", none="Nothing here matches that. Try a shorter word or choose All.",
-        shop="Shop price", card="{p} in the shop", total="With VAT and customs", vat="VAT", duty="Customs duty", fee="Post handling", calc_h="What will your order really cost?",
-        calc_p="Type a price from Temu, AliExpress or any other shop abroad. If the shop already charged VAT at checkout, you don't pay it again.", price="Price in euros",
-        more="Rules for each country", estimate="Estimate without delivery cost. Rules checked on 27 December 2026.", plus="+ customs", no="Not delivered",
-        how="How products get here", steps=[("Buyers decide", "Software goes through hundreds of listings every day. A product needs at least 94% positive ratings and 500 orders."),
-            ("Risky things stay out", "It filters out copied brands, medical products, things for children and anything that plugs into the mains."), ("Prices are checked daily", "When a product sells out, it leaves the site."),
-            ("The weak points too", "We haven't tested the products ourselves, so each page also says who shouldn't buy it.")],
-        go="See it on {store}", ad="Ad link: if you buy, we earn a commission. You pay the same price.", ad_foot="Links to shops are ad links. If you buy through them we earn a commission, and you pay the same price.",
-        soon="The shop link is coming soon.", good="Good if", skip_if="Skip it if", buyers="What buyers say", similar="More like this", back="All products", unavailable="This one isn't delivered to the chosen country at the moment.",
-        lowest="Lowest price we've seen: {p} on {d}.", rules_h="VAT and customs on orders from abroad", country="Country", rule="What you pay", src="Source", privacy="Privacy",
-        stars="{r} out of 5", percent="{r}% positive ratings", sold="{n} sold", orders="{n} orders", ratings="{n} ratings", seen="Source: {s}, 27 December 2026", drawn="Illustration, not a photo of the product.",
-        about_t="How {name} works", missing="That page isn't here", missing_p="The product may have sold out.", to_home="See all products"),
-    "sr": dict(
-        title="Korisne stvari koje vrede", lead="Male stvari izabrane po ocenama kupaca i prodaji. U svaku cenu su uračunati PDV i carina za vašu zemlju.",
-        desc="Male stvari izabrane po ocenama kupaca i prodaji, sa punom cenom uz PDV i carinu za Srbiju, Severnu Makedoniju, Bosnu i Crnu Goru.",
-        nav_all="Proizvodi", nav_calc="Carina", nav_about="Kako radi", skip="Pređi na sadržaj", sample="Uskoro otvaramo. Ovih 12 proizvoda izabrano je po stvarnim ocenama i prodaji. Slike su ilustracije, a cene okvirne dok ne stignu linkovi prodavnice.",
-        deliver="Cene za", latest="Svi proizvodi", all="Sve", search="Pretraži proizvode", none="Ništa ne odgovara pretrazi. Probajte kraću reč ili izaberite Sve.",
-        shop="Cena u prodavnici", card="{p} u prodavnici", total="Sa PDV-om i carinom", vat="PDV", duty="Carina", fee="Obrada u pošti", calc_h="Koliko će vas porudžbina stvarno koštati?",
-        calc_p="Upišite cenu sa sajta Temu, AliExpress ili iz bilo koje strane prodavnice. Ako je prodavnica već naplatila PDV pri kupovini, ne plaćate ga ponovo.", price="Cena u evrima",
-        more="Pravila za svaku zemlju", estimate="Procena bez cene dostave. Pravila proverena 27. decembra 2026.", plus="+ carina", no="Ne dostavlja se",
-        how="Kako proizvodi stižu ovde", steps=[("Odlučuju kupci", "Program svakog dana prolazi kroz stotine ponuda. Proizvod mora da ima bar 94% pozitivnih ocena i 500 porudžbina."),
-            ("Rizično ne prolazi", "Program izbacuje kopije brendova, medicinske proizvode, stvari za decu i sve što ide u utičnicu."), ("Cene se proveravaju svaki dan", "Kada se proizvod rasproda, skida se sa sajta."),
-            ("I ono što ne valja", "Proizvode nismo sami isprobali, pa na svakoj strani piše i ko ne treba da ih kupi.")],
-        go="Pogledajte na sajtu {store}", ad="Reklamni link: ako kupite, dobijamo proviziju. Vi plaćate istu cenu.", ad_foot="Linkovi ka prodavnicama su reklamni. Ako kupite preko njih, dobijamo proviziju, a vi plaćate istu cenu.",
-        soon="Link ka prodavnici stiže uskoro.", good="Dobro je ako", skip_if="Preskočite ako", buyers="Šta kažu kupci", similar="Slični proizvodi", back="Svi proizvodi", unavailable="Ovaj proizvod se trenutno ne dostavlja u izabranu zemlju.",
-        lowest="Najniža cena koju smo videli: {p}, {d}", rules_h="PDV i carina na porudžbine iz inostranstva", country="Zemlja", rule="Šta plaćate", src="Izvor", privacy="Privatnost",
-        stars="Ocena {r} od 5", percent="{r}% pozitivnih ocena", sold="prodato: {n}", orders="porudžbina: {n}", ratings="broj ocena: {n}", seen="Izvor: {s}, 27. decembar 2026.", drawn="Ilustracija, a ne fotografija proizvoda.",
-        about_t="Kako radi {name}", missing="Ova strana ne postoji", missing_p="Proizvod je možda rasprodat.", to_home="Pogledajte sve proizvode"),
-}
-MARK = '<svg viewBox="0 0 27 27" aria-hidden="true"><rect width="27" height="27" rx="3" fill="#1d3f94"/><path d="M6.2 11.2l6.1 8.6L21 6.6" fill="none" stroke="#fff" stroke-width="4.2"/></svg>'
+COLORS = {"tomato", "sun", "sky", "grass", "pink", "grape"}
+KINDS = {"wtf": ("WTF find", "WTF finds"), "clever": ("Clever find", "clever finds"), "gift": ("Gift find", "gift finds")}
+WHO = {"dad": "my dad", "coworker": "a coworker", "foodie": "a foodie", "host": "a party host", "prankster": "a prankster", "homebody": "a homebody"}
+PRICE = {1: ("$", "Costs about as much as lunch"), 2: ("$$", "A normal gift"), 3: ("$$$", "A bit of a splurge")}
+TITLE = "Crazy finds you can actually buy"
+DESC = "Strange, clever and giftable things from Amazon, each with an honest note on the catch. Pick a mood, a person and a budget."
+AMAZON = "As an Amazon Associate I earn from qualifying purchases."          # the exact sentence Amazon asks for
+MARK = ('<svg viewBox="0 0 28 28" aria-hidden="true"><path d="M1 1h12v12H1zM15 15h12v12H15zM1 15h12v12H1z"/><path d="M16.6 -1.2l11.4 3.7-3.7 11.4-11.4-3.7z" transform="translate(1.6 1.6)"/></svg>')
+ROOT_LINKS = (("/#finds", "All finds"), ("/about/", "How we pick"))
 
 
-def load(name):
-    return json.loads((ROOT / "data" / name).read_text(encoding="utf-8"))
+def tag(cfg):
+    t = (cfg.get("amazon_tag") or "").strip()
+    return t if re.fullmatch(r"[a-z0-9][a-z0-9-]{1,60}-20", t) else ""
 
 
-def money(n, lang):
-    return f"{n:.2f}".replace(".", ",") + " €" if lang == "sr" else f"€{n:.2f}"
+def shop_link(find, cfg):
+    if not re.fullmatch(r"[A-Z0-9]{10}", find.get("asin") or ""):
+        return ""
+    return f"https://www.amazon.com/dp/{find['asin']}" + (f"?tag={tag(cfg)}" if tag(cfg) else "")
 
 
-def safe_link(url):
-    """Only https links to the shop's own addresses ever reach a button."""
-    u = urlparse(url or "")
-    host = (u.hostname or "").lower()
-    return url if u.scheme == "https" and (host == "aliexpress.com" or host.endswith(".aliexpress.com")) else ""
+def live(finds, cfg, today):
+    """Finds whose day has come, newest first. A find with a later date waits in the queue."""
+    return sorted((f for f in finds if f["added"] <= today.isoformat() and f["slug"] not in cfg["hide"]), key=lambda f: f["added"], reverse=True)
 
 
-def safe_image(url):
-    u = urlparse(url or "")
-    host = (u.hostname or "").lower()
-    return url if u.scheme == "https" and any(host.endswith(d) for d in (".alicdn.com", ".aliexpress-media.com")) else ""
+def find_of_the_day(finds, today):
+    """Something added today wins. Otherwise a new one every day, and none returns before all have had a turn."""
+    fresh = [f for f in finds if f["added"] == today.isoformat()]
+    pool = fresh or finds
+    return pool[0] if fresh else pool[today.toordinal() % len(pool)]
 
 
 class Site:
-    def __init__(self, cfg, products, tax):
-        self.cfg, self.tax = cfg, tax
-        live = [p for p in products if p.get("status") == "live" and p.get("slug") not in cfg["hide"] and all(p.get(x) for x in ("en", "sr", "prices"))]
-        self.sample = bool(live) and all(p.get("pick") for p in live)
-        self.products = sorted(live, key=lambda p: p["added"], reverse=True)
+    def __init__(self, cfg, finds, today):
+        self.cfg, self.today = cfg, today
+        self.finds = live(finds, cfg, today)
         self.base = cfg["url"].rstrip("/")
+        self.star = find_of_the_day(self.finds, today)
 
     # ── pieces ──
-    def picture(self, p, lang, eager=False):
-        name = escape(p[lang]["name"])
-        own = re.fullmatch(r"img/[a-z0-9-]+\.webp", p["image"])
-        src = "/" + p["image"] if own else safe_image(p["image"])
-        return f'<img src="{escape(src)}" alt="{name}" width="900" height="900"{"" if own else " referrerpolicy=no-referrer"} {"fetchpriority=high" if eager else "loading=lazy"}>' if src else ""
+    def picture(self, f, eager=False, alt=True):
+        return f'<img src="/img/{f["slug"]}.webp" alt="{escape(f["name"]) + ", illustration" if alt else ""}" width="900" height="900" {"fetchpriority=high" if eager else "loading=lazy"}>'
 
-    def proof(self, p, lang, source=False):
-        """The ratings and sales that got the product here."""
-        q, t = p["proof"], T[lang]
-        dec = lambda x: f"{x:g}".replace(".", ",") if lang == "sr" else f"{x:g}"       # noqa: E731
-        n = f"{q['count']:,}".replace(",", "." if lang == "sr" else ",")
-        first = t["stars"].format(r=dec(q["stars"])) if "stars" in q else t["percent"].format(r=dec(q["percent"]))
-        text = f'{first}, {t[q["kind"]].format(n=n)}'
-        if source and q.get("source"):
-            host = urlparse(q["source"]).hostname
-            text += f'<br><a href="{escape(q["source"])}" target="_blank" rel="nofollow noopener">{t["seen"].format(s=host)}</a>'
-        return text
+    def button(self, f):
+        link = shop_link(f, self.cfg)
+        if not link:
+            return ""
+        note = "Ad link. If you buy, we may earn a commission. You pay the same." if tag(self.cfg) else "Opens Amazon, where you'll see today's price."
+        return f'<a class="btn" href="{escape(link)}" target="_blank" rel="sponsored nofollow noopener">See it on Amazon</a><small>{note}</small>'
 
-    def at_door(self, p, lang):
-        """(text at the door, small shop price) for the country shown before the script runs."""
-        c = self.tax["default"]
-        if c not in p["prices"]:
-            return T[lang]["no"], self.tax["countries"][c][lang]
-        price = p["prices"][c]
-        d = door(price, self.tax["countries"][c])
-        return (money(d["total"], lang) if d["total"] is not None else money(price, lang) + " +"), T[lang]["card"].format(p=money(price, lang)) if d["total"] is not None else T[lang]["plus"]
+    def quilt(self):
+        """All finds with a few double-width ones, so the last row is full with 4, 3 and 2 columns."""
+        order = [f for f in self.finds if f is not self.star] + [self.star]
+        n = len(order)
+        wide = -n % 12 if -n % 12 <= n // 2 else -n % 4
+        spots = {round(i * n / wide) for i in range(wide)} if wide else set()
+        return "".join(self.tile(f, i in spots) for i, f in enumerate(order))
 
-    def prices_attr(self, p):
-        return escape(json.dumps(p["prices"], separators=(",", ":")))
+    def tile(self, f, wide=False):
+        return (f'<article class="tile {"wide " if wide else ""}{f["color"]}" data-kind="{f["kind"]}" data-who="{" ".join(f["who"])}" data-price="{f["price"]}"><h3><a href="/f/{f["slug"]}/">{escape(f["name"])}</a></h3><p>{escape(f["line"])}</p>'
+                f'{self.picture(f, alt=False)}<div class="meta"><span>{KINDS[f["kind"]][0]}</span><span title="{PRICE[f["price"]][1]}">{PRICE[f["price"]][0]}</span></div></article>')
 
-    def product_path(self, p, lang):
-        return f"{'/sr' if lang == 'sr' else ''}/p/{p['slug']}/"
-
-    def countries(self, lang, id_):
-        return f'<select class="country" id="{id_}">' + "".join(f'<option value="{k}"{" selected" if k == self.tax["default"] else ""}>{c[lang]}</option>' for k, c in self.tax["countries"].items()) + "</select>"
-
-    def card(self, p, lang, h="h3"):
-        now, shop = self.at_door(p, lang)
-        t = p[lang]
-        return (f'<article class="card" data-cat="{p["category"]}" data-text="{escape(t["name"] + " " + t["line"])}" data-prices="{self.prices_attr(p)}">'
-                f'<div class="pic">{self.picture(p, lang)}</div><div><{h}><a href="{self.product_path(p, lang)}">{escape(t["name"])}</a></{h}><p>{escape(t["line"])}</p></div>'
-                f'<div class="cost"><b class="at">{now}</b><span class="shop">{shop}</span><span>{self.proof(p, lang)}</span></div></article>')
-
-    def bill(self, lang, price):
-        t, r = T[lang], self.tax["countries"][self.tax["default"]]
-        d = door(price, r)
-        rows = [("p", t["shop"], price), ("v", t["vat"], d["vat"]), ("d", t["duty"], d["duty"]), ("f", t["fee"], d["fee"])]
-        return ('<dl>' + "".join(f'<div class="{c}"{"" if v else " hidden"}><dt>{n}</dt><dd>{money(v or 0, lang)}</dd><i style="--w:{min(100, (v or 0) / max(price, .01) * 100):.1f}%"></i></div>' for c, n, v in rows)
-                + f'</dl><div class="sum"><span>{t["total"]}</span><span class="big" aria-live="polite">{money(d["total"], lang) if d["total"] is not None else money(price, lang) + " " + t["plus"]}</span></div>'
-                f'<small><span class="rule">{r["note_" + lang]}</span> {t["estimate"]}</small>')
-
-    def calculator(self, lang, h="h2", link=True):
-        t = T[lang]
-        more = f'<p><a href="{PATHS["customs"][lang]}">{t["more"]}</a></p>' if link else ""
-        return (f'<section class="calc sec"><div class="wrap"><div class="left"><{h}>{t["calc_h"]}</{h}><p>{t["calc_p"]}</p><div class="ask"><label>{t["price"]}'
-                f'<input type="number" id="calc-price" inputmode="decimal" min="0" max="3000" step="0.01" value="20"></label><label>{t["deliver"]}{self.countries(lang, "country-calc")}</label></div>{more}</div>'
-                f'<div class="bill">{self.bill(lang, 20)}</div></div></section>')
-
-    # ── page frame ──
-    def page(self, lang, paths, title, desc, body, index=True):
-        t, name = T[lang], self.cfg["name"]
-        other = "sr" if lang == "en" else "en"
-        links = "".join(f'<link rel="alternate" hreflang="{HTML_LANG[x]}" href="{self.base}{paths[x]}">' for x in LANGS) + f'<link rel="alternate" hreflang="x-default" href="{self.base}{paths["en"]}">'
-        data = json.dumps({"tax": self.tax, "t": {k: t[k] for k in ("card", "plus", "no")}}, ensure_ascii=False).replace("<", "\\u003c")
-        robots = "" if index and not self.sample else '<meta name="robots" content="noindex">'
+    def page(self, path, title, desc, body, color, image="share.jpg", index=True):
+        name = escape(self.cfg["name"])
         token = re.sub(r"[^a-zA-Z0-9]", "", self.cfg.get("analytics_token") or "")
         beacon = f'<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon=\'{{"token":"{token}"}}\'></script>' if token else ""
-        lang_links = "".join(f'<a href="{paths[x]}" hreflang="{HTML_LANG[x]}" lang="{HTML_LANG[x]}"{" aria-current=true" if x == lang else ""}>{"English" if x == "en" else "Srpski"}</a>' for x in LANGS)
-        nav = f'<a href="{PATHS["home"][lang]}#all">{t["nav_all"]}</a><a href="{PATHS["customs"][lang]}">{t["nav_calc"]}</a><a href="{PATHS["about"][lang]}">{t["nav_about"]}</a>'
-        full = title if title.endswith(name) else f"{title} | {name}"
+        nav = "".join(f'<a href="{h}">{t}</a>' for h, t in ROOT_LINKS)
+        slugs = json.dumps([f["slug"] for f in self.finds])
+        amazon = f"<p>{AMAZON}</p>" if tag(self.cfg) else ""
         return f"""<!DOCTYPE html>
-<html lang="{HTML_LANG[lang]}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(full)}</title>
-<meta name="description" content="{escape(desc)}">{robots}<link rel="canonical" href="{self.base}{paths[lang]}">{links}
-<meta property="og:title" content="{escape(title)}"><meta property="og:description" content="{escape(desc)}"><meta property="og:type" content="website"><meta property="og:url" content="{self.base}{paths[lang]}"><meta property="og:image" content="{self.base}/img/share.jpg"><meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="preload" href="/fonts/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/site.css"></head><body>
-<a class="skiplink" href="#main">{t["skip"]}</a>{f'<div class="sample"><div class="wrap">{t["sample"]}</div></div>' if self.sample else ""}
-<header class="top"><div class="wrap"><a class="logo" href="{PATHS["home"][lang]}">{MARK}{escape(name)}</a><nav>{nav}</nav><div class="lang">{lang_links}</div></div></header>
-<main id="main">{body}</main>
-<footer><div class="wrap"><div><span class="logo">{MARK}{escape(name)}</span><p>{t["ad_foot"]}</p></div><nav>{nav}<a href="{PATHS["privacy"][lang]}">{t["privacy"]}</a></nav></div></footer>
-<script type="application/json" id="site-data">{data}</script><script src="/site.js" defer></script>{beacon}</body></html>"""
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(title)} | {name}</title>
+<meta name="description" content="{escape(desc)}">{"" if index else '<meta name="robots" content="noindex">'}<link rel="canonical" href="{self.base}{path}">
+<meta property="og:site_name" content="{name}"><meta property="og:title" content="{escape(title)}"><meta property="og:description" content="{escape(desc)}"><meta property="og:type" content="website"><meta property="og:url" content="{self.base}{path}"><meta property="og:image" content="{self.base}/img/{image}"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/site.css"></head><body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="stage {color}"><div class="wrap"><a class="logo" href="/">{MARK}{name}</a><nav>{nav}<a class="random" href="/f/{self.finds[-1]["slug"]}/" data-random>Surprise me</a></nav></div></header>
+{body}
+<footer><div class="wrap"><a class="logo" href="/">{MARK}{name}</a><div>{amazon}<p>Pictures are our own illustrations, not photos of the products.</p></div><nav>{nav}<a href="/privacy/">Privacy</a></nav></div></footer>
+<script type="application/json" id="finds-data">{slugs}</script><script src="/site.js" defer></script>{beacon}</body></html>"""
 
     # ── pages ──
-    def home(self, lang):
-        t = T[lang]
-        cats = [c for c in self.cfg["categories"] if any(p["category"] == c for p in self.products)]
-        chips = f'<button type="button" data-cat="" aria-pressed="true">{t["all"]}</button>' + "".join(f'<button type="button" data-cat="{c}" aria-pressed="false">{escape(self.cfg["categories"][c][LANGS.index(lang)])}</button>' for c in cats)
-        steps = "".join(f"<div><dt>{a}</dt><dd>{b}</dd></div>" for a, b in T[lang]["steps"])
-        body = (f'<section class="hero"><img src="/img/hero.webp" alt="" width="2000" height="1000" fetchpriority="high"><div class="wrap"><h1>{t["title"]}</h1><p>{t["lead"]}</p><div class="where"><label for="country-top">{t["deliver"]}</label>{self.countries(lang, "country-top")}</div></div></section>'
-                f'<section class="sec wrap" id="all"><h2>{t["latest"]}</h2><div class="bar"><div class="chips">{chips}</div><input type="search" id="find" aria-label="{t["search"]}" placeholder="{t["search"]}"></div>'
-                f'<div class="grid">{"".join(self.card(p, lang) for p in self.products)}</div><p class="none" role="status" hidden>{t["none"]}</p></section>'
-                f'{self.calculator(lang)}<section class="sec wrap how"><h2>{t["how"]}</h2><dl>{steps}</dl></section>')
-        return self.page(lang, PATHS["home"], t["title"], t["desc"], body)
+    def home(self):
+        s = self.star
+        day = f"{self.today:%A, %B} {self.today.day}"
+        opts = lambda first, items: f'<option value="">{first}</option>' + "".join(f'<option value="{k}">{t}</option>' for k, t in items)          # noqa: E731
+        who = [(k, t) for k, t in WHO.items() if any(k in f["who"] for f in self.finds)]
+        body = (f'<main id="main"><div class="stage {s["color"]}"><section class="wrap star"><div><h1>{TITLE}</h1><h2><a href="/f/{s["slug"]}/">{escape(s["name"])}</a></h2><p class="line">{escape(s["line"])}</p>'
+                f'<div class="act"><a class="btn" href="/f/{s["slug"]}/">Read the honest version</a></div><p class="day">Find of the day for {day}</p></div><a class="big" href="/f/{s["slug"]}/" tabindex="-1" aria-hidden="true">{self.picture(s, True, False)}</a></section></div>'
+                f'<section id="finds"><form class="wrap ask" aria-label="Filter the finds"><p>Show me <select name="kind" aria-label="Kind of find">{opts("everything", ((k, v[1]) for k, v in KINDS.items()))}</select> for <select name="who" aria-label="Who it is for">{opts("anyone", who)}</select> at <select name="price" aria-label="Price level">{opts("any price", ((k, v[0]) for k, v in PRICE.items()))}</select></p>'
+                f'<output>{len(self.finds)} finds</output></form><div class="quilt">{self.quilt()}</div>'
+                f'<div class="wrap none" hidden><p>Nothing that specific yet.</p><button class="btn" type="button" data-reset>Show everything</button></div></section></main>')
+        return self.page("/", TITLE, DESC, body, s["color"])
 
-    def product(self, p, lang):
-        t, x = T[lang], p[lang]
-        c = self.tax["default"]
-        price = p["prices"].get(c, next(iter(p["prices"].values())))
-        link = safe_link(p.get("link"))
-        button = f'<a class="btn" href="{escape(link)}" target="_blank" rel="sponsored nofollow noopener">{t["go"].format(store=escape(p["store"]))}</a><p class="note">{t["ad"]}</p>' if link else f'<p class="note">{t["soon"]}</p>'
-        low = min(p.get("history") or [], key=lambda h: h["price"], default=None)
-        lowest = ""
-        if low and len(p["history"]) >= 7:
-            y, m, d = low["date"].split("-")
-            lowest = f'<p class="note">{t["lowest"].format(p=money(low["price"], lang), d=f"{int(d)}.{int(m)}.{y}." if lang == "sr" else low["date"])}</p>'
-        buyers = f'<div><h2>{t["buyers"]}</h2><p>{escape(x["buyers"])}</p></div>' if x.get("buyers") else ""
-        drawn = f'<p class="note">{t["drawn"]}</p>' if p.get("pick") else ""
-        same = [q for q in self.products if q is not p and q["category"] == p["category"]]
-        more = (same + [q for q in self.products if q is not p and q not in same])[:4]
-        body = (f'<div class="wrap"><p class="crumb"><a href="{PATHS["home"][lang]}#all">{t["back"]}</a></p><div class="prod"><div class="pic">{self.picture(p, lang, True)}</div><div class="info"><h1>{escape(x["name"])}</h1><p class="lead">{escape(x["line"])}</p><p class="proof">{self.proof(p, lang, True)}</p><p>{escape(x["why"])}</p>{button}<ul class="facts">{"".join(f"<li>{escape(z)}</li>" for z in x["facts"])}</ul>'
-                f'<div class="bill" data-one="{self.prices_attr(p)}"><div class="to"><label for="country-one">{t["deliver"]}</label>{self.countries(lang, "country-one")}</div><div class="has"{"" if c in p["prices"] else " hidden"}>{self.bill(lang, price)}</div><p class="hasnt"{" hidden" if c in p["prices"] else ""}>{t["unavailable"]}</p></div>'
-                f'{lowest}<div class="fit"><div><h2>{t["good"]}</h2><p>{escape(x["good"])}</p></div><div><h2>{t["skip_if"]}</h2><p>{escape(x["skip"])}</p></div>{buyers}</div>{drawn}</div></div>'
-                f'<section class="sec" style="padding-top:0"><h2 style="margin-bottom:24px">{t["similar"]}</h2><div class="grid">{"".join(self.card(q, lang) for q in more)}</div></section></div>')
-        return self.page(lang, {z: self.product_path(p, z) for z in LANGS}, x["name"], x["line"], body)
+    def find(self, f):
+        i = self.finds.index(f)
+        same = [q for q in self.finds if q is not f and q["kind"] == f["kind"]]
+        rest = [q for q in self.finds if q is not f and q not in same]
+        more, used = [], {f["color"]}
+        for q in same[i % max(1, len(same)):] + same[:i % max(1, len(same))] + rest:                      # four different colours side by side
+            if q["color"] not in used and len(more) < 4:
+                more.append(q)
+                used.add(q["color"])
+        src = ", ".join(f'<a href="{escape(u)}" rel="nofollow noopener" target="_blank">{escape(urlparse(u).hostname.removeprefix("www."))}</a>' for u in f["sources"])
+        body = (f'<main id="main"><div class="stage {f["color"]}"><section class="wrap star one"><div><h1>{escape(f["name"])}</h1><p class="line">{escape(f["line"])}</p><div class="act">{self.button(f)}</div></div><div class="big">{self.picture(f, True)}</div></section></div>'
+                f'<section class="wrap story"><div class="read"><p class="what">{escape(f["what"])}</p><h2>Why it made the cut</h2><p>{escape(f["why"])}</p><h2>The catch</h2><p>{escape(f["catch"])}</p></div>'
+                f'<div class="side"><dl><dt>Get it if</dt><dd>{escape(f["good"])}</dd><dt>Skip it if</dt><dd>{escape(f["skip"])}</dd><dt>Price level</dt><dd>{PRICE[f["price"]][0]} {PRICE[f["price"]][1]}</dd></dl><ul>{"".join(f"<li>{escape(x)}</li>" for x in f["facts"])}</ul>'
+                f'<button class="line-btn" type="button" data-share="{escape(f["name"])}">Send it to someone</button><p class="src">We haven\'t tested this one ourselves. Facts from {src}.</p></div></section>'
+                f'<section class="next"><h2 class="wrap">Keep scrolling, you were going to anyway</h2><div class="quilt four">{"".join(self.tile(q) for q in more)}</div></section></main>')
+        return self.page(f'/f/{f["slug"]}/', f["name"], f'{f["line"]} {f["what"]}', body, f["color"], f'og/{f["slug"]}.jpg')
 
-    def customs(self, lang):
-        t = T[lang]
-        rows = "".join(f'<tr><td><b>{r[lang]}</b></td><td>{r["note_" + lang]}</td><td><a href="{escape(r["source"])}" rel="noopener" target="_blank">{escape(urlparse(r["source"]).hostname.removeprefix("www."))}</a></td></tr>' for r in self.tax["countries"].values())
-        body = (self.calculator(lang, "h1", False) + f'<section class="wrap rules"><h2>{t["rules_h"]}</h2><table><thead><tr><th>{t["country"]}</th><th>{t["rule"]}</th><th>{t["src"]}</th></tr></thead><tbody>{rows}</tbody></table><p class="note">{t["estimate"]}</p></section>')
-        desc = {"en": "Type a shop price and see VAT, customs duty and the total for Serbia, North Macedonia, Bosnia and Herzegovina or Montenegro.",
-                "sr": "Upišite cenu i vidite PDV, carinu i ukupan iznos za Srbiju, Severnu Makedoniju, Bosnu i Hercegovinu ili Crnu Goru."}[lang]
-        title = {"en": "Customs calculator for Temu and AliExpress orders", "sr": "Kalkulator carine za Temu i AliExpress"}[lang]
-        return self.page(lang, PATHS["customs"], title, desc, body)
+    def text(self, path, title, color, parts):
+        body = f'<main id="main"><div class="stage {color}"><section class="wrap plain"><h1>{title}</h1></section></div><section class="wrap words">' + "".join((f"<h2>{h}</h2>" if h else "") + f"<p>{b}</p>" for h, b in parts) + "</section></main>"
+        return self.page(path, title, re.sub("<[^>]+>", "", parts[0][1])[:150], body, color)
 
-    def text(self, lang, key, title, parts):
-        body = f'<div class="wrap"><div class="text"><h1>{title}</h1>' + "".join(f"<h2>{h}</h2><p>{b}</p>" if h else f"<p>{b}</p>" for h, b in parts) + "</div></div>"
-        return self.page(lang, PATHS[key], title, parts[0][1][:150], body)
-
-    def about(self, lang):
-        name, mail = escape(self.cfg["name"]), escape(self.cfg.get("contact") or "")
-        en = [("", f"{name} is a small independent site that collects useful things and shows what they cost once they arrive.")] + T["en"]["steps"] + [
-            ("How we earn money", "Links to shops are ad links. When you buy through one, the shop pays us a commission. The price for you stays the same. Shops don't pay us to put a product here."),
-            ("Who sells the product", "The shop does. Your order, delivery, returns and warranty are between you and the shop."),
-            ("How the full price is worked out", "We take the shop price and add VAT, customs duty and post handling by the rules of your country. It is an estimate, and delivery cost isn't included.")]
-        sr = [("", f"{name} je mali nezavisni sajt koji skuplja korisne stvari i pokazuje koliko koštaju kada stignu.")] + T["sr"]["steps"] + [
-            ("Kako zarađujemo", "Linkovi ka prodavnicama su reklamni. Kada kupite preko njih, prodavnica nam plaća proviziju. Cena je za vas ista. Prodavnice nam ne plaćaju da stavimo proizvod ovde."),
-            ("Ko prodaje proizvod", "Prodavnica. Porudžbina, dostava, povraćaj i garancija su između vas i prodavnice."),
-            ("Kako računamo punu cenu", "Na cenu iz prodavnice dodajemo PDV, carinu i obradu u pošti po pravilima vaše zemlje. To je procena, a cena dostave nije uključena.")]
+    def about(self):
+        mail = escape(self.cfg.get("contact") or "")
+        parts = [("", f"{escape(self.cfg['name'])} collects things that make you say “who made this?” and then “wait, I want one.” There are three kinds: WTF finds to send to a friend, clever finds that fix a small problem, and gift finds people keep."),
+                 ("How something gets on the site", "We go through gift guides, maker pages and buyer complaints. A find has to be easy to explain in one sentence, sold on Amazon, and either funny, useful or both."),
+                 ("What we don't do", "We don't test every product, and we say so on the page. That's why each find has a part called “The catch”, with the reasons not to buy it."),
+                 ("Prices", "We show price levels, not exact prices, because prices on Amazon change all day. $ is about the cost of lunch, $$ is a normal gift and $$$ is a splurge."),
+                 ("How this site earns money", (f"{AMAZON} " if tag(self.cfg) else "") + "Links to Amazon can be ad links. If you buy through one, Amazon may pay us a small commission, and you pay the same price. Brands don't pay to be here."),
+                 ("Who sells the products", "Amazon and the sellers on it. Orders, shipping and returns are between you and them.")]
         if mail:
-            en.append(("Contact", f'<a href="mailto:{mail}">{mail}</a>'))
-            sr.append(("Kontakt", f'<a href="mailto:{mail}">{mail}</a>'))
-        return self.text(lang, "about", T[lang]["about_t"].format(name=escape(self.cfg["name"])), en if lang == "en" else sr)
+            parts.append(("Say hello", f'<a href="mailto:{mail}">{mail}</a>'))
+        return self.text("/about/", "How we pick", "sky", parts)
 
-    def privacy(self, lang):
-        en = [("", "We don't ask for your name, email or payment details, and the site sets no cookies."), ("What stays on your device", "The delivery country you choose is saved in your browser so you don't have to choose it again."),
-              ("Visits", "We may count visits with Cloudflare Web Analytics, which works without cookies and doesn't follow you across sites. Cloudflare hosts this site and handles technical data such as your IP address to deliver it."),
-              ("Product photos", "Photos load from the shop's servers, so the shop's image service sees your IP address."), ("When you open a shop", "The shop may set its own cookies, so it knows you came from us. Its privacy rules apply there.")]
-        sr = [("", "Ne tražimo ime, email ni podatke o plaćanju, a sajt ne postavlja kolačiće."), ("Šta ostaje na vašem uređaju", "Zemlja dostave koju izaberete čuva se u vašem pregledaču da je ne birate ponovo."),
-              ("Posete", "Posete možemo da brojimo pomoću usluge Cloudflare Web Analytics, koja radi bez kolačića i ne prati vas po drugim sajtovima. Cloudflare hostuje ovaj sajt i zato obrađuje tehničke podatke, kao što je IP adresa."),
-              ("Fotografije proizvoda", "Fotografije se učitavaju sa servera prodavnice, pa njen servis za slike vidi vašu IP adresu."), ("Kada otvorite prodavnicu", "Prodavnica može da postavi svoje kolačiće da bi znala da dolazite od nas. Tamo važe njena pravila privatnosti.")]
-        return self.text(lang, "privacy", T[lang]["privacy"], en if lang == "en" else sr)
+    def privacy(self):
+        return self.text("/privacy/", "Privacy", "grass", [
+            ("", "We don't ask for your name, email or payment details, and this site sets no cookies."),
+            ("Visits", "We may count visits with Cloudflare Web Analytics, which works without cookies and doesn't follow you to other sites. Cloudflare also hosts the site, so it handles technical data such as your IP address."),
+            ("When you open Amazon", "Amazon can set its own cookies there and may see that you came from us. Its own privacy rules apply on its site.")])
 
     def all(self):
-        out = {}
-        for lang in LANGS:
-            for key, make in (("home", self.home), ("customs", self.customs), ("about", self.about), ("privacy", self.privacy)):
-                out[PATHS[key][lang]] = make(lang)
-            for p in self.products:
-                out[self.product_path(p, lang)] = self.product(p, lang)
+        out = {"/": self.home(), "/about/": self.about(), "/privacy/": self.privacy()}
+        out.update({f'/f/{f["slug"]}/': self.find(f) for f in self.finds})
         return out
 
+    def missing(self):
+        return self.page("/404", "Lost it", "That page isn't here.", '<main id="main"><div class="stage tomato"><section class="wrap plain"><h1>This one got away</h1><p class="line">The page moved, or the thing was too weird to last.</p><a class="btn" href="/">See all finds</a></section></div></main>', "tomato", index=False)
 
-ICON = MARK.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ')
+
 HEADERS = """/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
-  Content-Security-Policy: default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://*.alicdn.com https://*.aliexpress-media.com; connect-src 'self' https://cloudflareinsights.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 /fonts/*
   Cache-Control: public, max-age=31536000, immutable
 /img/*
@@ -269,19 +176,17 @@ def write(site, dist):
         f = dist / path.strip("/") / "index.html"
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(html, encoding="utf-8")
-    t = T["en"]
-    nf = f'<div class="wrap"><div class="text"><h1>{t["missing"]}</h1><p>{t["missing_p"]}</p><p><a class="btn" style="color:#fff" href="/">{t["to_home"]}</a></p><p lang="sr-Latn">{T["sr"]["missing"]}. <a href="/sr/">{T["sr"]["to_home"]}</a></p></div></div>'
-    (dist / "404.html").write_text(site.page("en", PATHS["home"], t["missing"], t["missing_p"], nf, index=False), encoding="utf-8")
+    (dist / "404.html").write_text(site.missing(), encoding="utf-8")
     for name in ("site.css", "site.js"):
         shutil.copy(ROOT / "site" / name, dist / name)
     shutil.copytree(ROOT / "site" / "img", dist / "img")
     shutil.copytree(ROOT / "site" / "fonts", dist / "fonts")
-    (dist / "icon.svg").write_text(ICON)
+    (dist / "icon.svg").write_text(MARK.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ').replace("<path d=\"M16", '<path fill="#ff5a3c" d="M16'))
     (dist / "_headers").write_text(HEADERS)
     (dist / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {site.base}/sitemap.xml\n")
     (dist / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(f"<url><loc>{escape(site.base + p)}</loc></url>" for p in pages) + "</urlset>\n")
-    # what Clip Studio reads to make product videos
-    feed = [{"id": p["id"], "url": {x: site.base + site.product_path(p, x) for x in LANGS}, "image": p["image"], "prices": p["prices"], "en": p["en"], "sr": p["sr"], "ad": True} for p in site.products if not p.get("pick")]
+    # what Clip Studio can read to make videos. The pictures are ours, so they may be used outside the site
+    feed = [{"id": f["slug"], "url": f"{site.base}/f/{f['slug']}/", "image": f"{site.base}/img/{f['slug']}.webp", "color": f["color"], "kind": f["kind"], "name": f["name"], "hook": f["line"], "what": f["what"], "catch": f["catch"], "today": f is site.star, "ad": True} for f in site.finds]
     (dist / "feed.json").write_text(json.dumps(feed, ensure_ascii=False, indent=1), encoding="utf-8")
     return pages
 
@@ -298,34 +203,31 @@ def preview(site, folder):
     pages = {}
     for path, html in site.all().items():
         body = re.search(r"<body>(.*)<script src=", html, re.S)[1].replace('src="/img/', 'src="img/')
-        pages[path] = {"l": re.search(r'<html lang="([^"]+)"', html)[1], "t": re.search(r"<title>(.*?)</title>", html)[1], "b": body}
+        pages[path] = {"t": re.search(r"<title>(.*?)</title>", html)[1], "b": body}
     nav = """
 (() => { const P = JSON.parse(document.getElementById("pages").textContent), box = document.getElementById("view");
-  const show = (path, hash) => { const p = P[path]; if (!p) return; document.documentElement.lang = p.l; const d = document.createElement("textarea"); d.innerHTML = p.t; document.title = d.value; box.innerHTML = p.b; siteStart();
+  window.siteOpen = (path, hash) => { const p = P[path]; if (!p) return; const d = document.createElement("textarea"); d.innerHTML = p.t; document.title = d.value; box.innerHTML = p.b;
     const e = hash && document.getElementById(hash); if (e) e.scrollIntoView(); else scrollTo(0, 0); };
-  document.addEventListener("click", e => { const a = e.target.closest("a[href]"); if (!a) return; const h = a.getAttribute("href"); if (h[0] === "#") { e.preventDefault(); document.getElementById(h.slice(1))?.scrollIntoView(); return; }
-    if (h[0] !== "/") return; e.preventDefault(); const [path, hash] = h.split("#"); show(path, hash); }); })();"""
-    home, js = pages["/"], (ROOT / "site" / "site.js").read_text(encoding="utf-8")
-    about = f"Preview of {site.cfg['name']}, a two-language site with useful things worth buying. Choose a country to see each price with VAT and customs, filter and search products, open product pages, use the customs calculator and switch between English and Serbian. White pages, cobalt blue and a warm kitchen scene at the top."
-    (folder / "index.html").write_text(f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{home["t"]}</title><meta name="claude:search" content="{escape(about)}"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="site.css"></head><body><div id="view">{home["b"]}</div>'
+  document.addEventListener("click", e => { const a = e.target.closest("a[href]"); if (!a || e.defaultPrevented) return; const h = a.getAttribute("href"); if (h[0] === "#") { e.preventDefault(); document.getElementById(h.slice(1))?.scrollIntoView(); return; }
+    if (h[0] !== "/") return; e.preventDefault(); const [path, hash] = h.split("#"); siteOpen(path, hash); }); })();"""
+    js = (ROOT / "site" / "site.js").read_text(encoding="utf-8")
+    about = f"Preview of {site.cfg['name']}, a site with strange, clever and giftable finds from Amazon. A find of the day, a sentence that filters by kind, person and price level, a surprise button and a page with the catch for every find. Bold color blocks with 3D pictures."
+    (folder / "index.html").write_text(f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{pages["/"]["t"]}</title><meta name="claude:search" content="{escape(about)}"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="site.css"></head><body><div id="view">{pages["/"]["b"]}</div>'
                                        f'<script type="application/json" id="pages">{json.dumps(pages, ensure_ascii=False).replace("<", chr(92) + "u003c")}</script><script>{js}{nav}</script></body></html>', encoding="utf-8")
 
 
-def make_site(cfg=None):
-    cfg = cfg or json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
-    products = load("products.json")
-    if not any(p.get("status") in ("live", "gone") for p in products):      # our picks only until the first real product
-        products = load("picks.json")
-    return Site(cfg, products, load("tax.json"))
+def make_site(today=None):
+    return Site(json.loads((ROOT / "config.json").read_text(encoding="utf-8")), json.loads((ROOT / "data" / "finds.json").read_text(encoding="utf-8")), today or datetime.datetime.now(datetime.timezone.utc).date())
 
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
     a.add_argument("--preview")
+    a.add_argument("--day", help="build as if it were this day, for example 2027-01-05")
     a = a.parse_args()
-    s = make_site()
+    s = make_site(datetime.date.fromisoformat(a.day) if a.day else None)
     if a.preview:
         preview(s, a.preview)
         print("preview:", a.preview)
     else:
-        print(len(write(s, ROOT / "dist")), "pages,", len(s.products), "products", "(researched picks)" if s.sample else "")
+        print(len(write(s, ROOT / "dist")), "pages,", len(s.finds), "finds, today:", s.star["name"], "" if tag(s.cfg) else "(no Amazon ID yet)")
