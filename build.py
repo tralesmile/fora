@@ -19,12 +19,11 @@ LANGS = ("en", "sr")
 HTML_LANG = {"en": "en", "sr": "sr-Latn"}
 PATHS = {"home": {"en": "/", "sr": "/sr/"}, "customs": {"en": "/customs-calculator/", "sr": "/sr/kalkulator-carine/"},
          "about": {"en": "/about/", "sr": "/sr/o-nama/"}, "privacy": {"en": "/privacy/", "sr": "/sr/privatnost/"}}
-CATS = {"kitchen": ("Kitchen", "Kuhinja"), "storage": ("Storage", "Odlaganje"), "cleaning": ("Cleaning", "Čišćenje"), "light": ("Lighting", "Rasveta")}
 
 T = {
     "en": dict(
-        title="Useful things for a good home", lead="Small home gadgets chosen by buyer ratings and sales. Every price includes VAT and customs for your country.",
-        desc="Small home gadgets chosen by buyer ratings and sales, with the full price including VAT and customs for Serbia, North Macedonia, Bosnia and Montenegro.",
+        title="Useful things worth buying", lead="Small gadgets chosen by buyer ratings and sales. Every price includes VAT and customs for your country.",
+        desc="Small gadgets chosen by buyer ratings and sales, with the full price including VAT and customs for Serbia, North Macedonia, Bosnia and Montenegro.",
         nav_all="Products", nav_calc="Customs", nav_about="How it works", skip="Skip to content", sample="Opening soon. These 12 products are chosen from real ratings and sales. Pictures are illustrations, and prices are approximate until the shop links arrive.",
         deliver="Prices for", latest="All products", all="All", search="Search products", none="Nothing here matches that. Try a shorter word or choose All.",
         shop="Shop price", card="{p} in the shop", total="With VAT and customs", vat="VAT", duty="Customs duty", fee="Post handling", calc_h="What will your order really cost?",
@@ -39,8 +38,8 @@ T = {
         stars="{r} out of 5", percent="{r}% positive ratings", sold="{n} sold", orders="{n} orders", ratings="{n} ratings", seen="Source: {s}, 27 December 2026", drawn="Illustration, not a photo of the product.",
         about_t="How {name} works", missing="That page isn't here", missing_p="The product may have sold out.", to_home="See all products"),
     "sr": dict(
-        title="Korisne stvari za dobar dom", lead="Male stvari za kuću, izabrane po ocenama i prodaji. U svaku cenu su uračunati PDV i carina za vašu zemlju.",
-        desc="Male stvari za kuću izabrane po ocenama kupaca i prodaji, sa punom cenom uz PDV i carinu za Srbiju, Severnu Makedoniju, Bosnu i Crnu Goru.",
+        title="Korisne stvari koje vrede", lead="Male stvari izabrane po ocenama kupaca i prodaji. U svaku cenu su uračunati PDV i carina za vašu zemlju.",
+        desc="Male stvari izabrane po ocenama kupaca i prodaji, sa punom cenom uz PDV i carinu za Srbiju, Severnu Makedoniju, Bosnu i Crnu Goru.",
         nav_all="Proizvodi", nav_calc="Carina", nav_about="Kako radi", skip="Pređi na sadržaj", sample="Uskoro otvaramo. Ovih 12 proizvoda izabrano je po stvarnim ocenama i prodaji. Slike su ilustracije, a cene okvirne dok ne stignu linkovi prodavnice.",
         deliver="Cene za", latest="Svi proizvodi", all="Sve", search="Pretraži proizvode", none="Ništa ne odgovara pretrazi. Probajte kraću reč ili izaberite Sve.",
         shop="Cena u prodavnici", card="{p} u prodavnici", total="Sa PDV-om i carinom", vat="PDV", duty="Carina", fee="Obrada u pošti", calc_h="Koliko će vas porudžbina stvarno koštati?",
@@ -55,7 +54,7 @@ T = {
         stars="Ocena {r} od 5", percent="{r}% pozitivnih ocena", sold="prodato: {n}", orders="porudžbina: {n}", ratings="broj ocena: {n}", seen="Izvor: {s}, 27. decembar 2026.", drawn="Ilustracija, a ne fotografija proizvoda.",
         about_t="Kako radi {name}", missing="Ova strana ne postoji", missing_p="Proizvod je možda rasprodat.", to_home="Pogledajte sve proizvode"),
 }
-MARK = '<svg viewBox="0 0 27 27" aria-hidden="true"><rect width="27" height="27" rx="3" fill="#1d3f94"/><path d="M6 21V11.6L13.5 6 21 11.6V21h-5v-6h-5v6z" fill="#fff"/></svg>'
+MARK = '<svg viewBox="0 0 27 27" aria-hidden="true"><rect width="27" height="27" rx="3" fill="#1d3f94"/><path d="M6.2 11.2l6.1 8.6L21 6.6" fill="none" stroke="#fff" stroke-width="4.2"/></svg>'
 
 
 def load(name):
@@ -172,8 +171,8 @@ class Site:
     # ── pages ──
     def home(self, lang):
         t = T[lang]
-        cats = [c for c in CATS if any(p["category"] == c for p in self.products)]
-        chips = f'<button type="button" data-cat="" aria-pressed="true">{t["all"]}</button>' + "".join(f'<button type="button" data-cat="{c}" aria-pressed="false">{CATS[c][LANGS.index(lang)]}</button>' for c in cats)
+        cats = [c for c in self.cfg["categories"] if any(p["category"] == c for p in self.products)]
+        chips = f'<button type="button" data-cat="" aria-pressed="true">{t["all"]}</button>' + "".join(f'<button type="button" data-cat="{c}" aria-pressed="false">{escape(self.cfg["categories"][c][LANGS.index(lang)])}</button>' for c in cats)
         steps = "".join(f"<div><dt>{a}</dt><dd>{b}</dd></div>" for a, b in T[lang]["steps"])
         body = (f'<section class="hero"><img src="/img/hero.webp" alt="" width="2000" height="1000" fetchpriority="high"><div class="wrap"><h1>{t["title"]}</h1><p>{t["lead"]}</p><div class="where"><label for="country-top">{t["deliver"]}</label>{self.countries(lang, "country-top")}</div></div></section>'
                 f'<section class="sec wrap" id="all"><h2>{t["latest"]}</h2><div class="bar"><div class="chips">{chips}</div><input type="search" id="find" aria-label="{t["search"]}" placeholder="{t["search"]}"></div>'
@@ -217,7 +216,7 @@ class Site:
 
     def about(self, lang):
         name, mail = escape(self.cfg["name"]), escape(self.cfg.get("contact") or "")
-        en = [("", f"{name} is a small independent site that collects useful things for the home and shows what they cost once they arrive.")] + T["en"]["steps"] + [
+        en = [("", f"{name} is a small independent site that collects useful things and shows what they cost once they arrive.")] + T["en"]["steps"] + [
             ("How we earn money", "Links to shops are ad links. When you buy through one, the shop pays us a commission. The price for you stays the same. Shops don't pay us to put a product here."),
             ("Who sells the product", "The shop does. Your order, delivery, returns and warranty are between you and the shop."),
             ("How the full price is worked out", "We take the shop price and add VAT, customs duty and post handling by the rules of your country. It is an estimate, and delivery cost isn't included.")]
@@ -307,7 +306,7 @@ def preview(site, folder):
   document.addEventListener("click", e => { const a = e.target.closest("a[href]"); if (!a) return; const h = a.getAttribute("href"); if (h[0] === "#") { e.preventDefault(); document.getElementById(h.slice(1))?.scrollIntoView(); return; }
     if (h[0] !== "/") return; e.preventDefault(); const [path, hash] = h.split("#"); show(path, hash); }); })();"""
     home, js = pages["/"], (ROOT / "site" / "site.js").read_text(encoding="utf-8")
-    about = f"Preview of {site.cfg['name']}, a two-language site with useful things for the home. Choose a country to see each price with VAT and customs, filter and search products, open product pages, use the customs calculator and switch between English and Serbian. White pages, cobalt blue and a warm kitchen scene at the top."
+    about = f"Preview of {site.cfg['name']}, a two-language site with useful things worth buying. Choose a country to see each price with VAT and customs, filter and search products, open product pages, use the customs calculator and switch between English and Serbian. White pages, cobalt blue and a warm kitchen scene at the top."
     (folder / "index.html").write_text(f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{home["t"]}</title><meta name="claude:search" content="{escape(about)}"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="site.css"></head><body><div id="view">{home["b"]}</div>'
                                        f'<script type="application/json" id="pages">{json.dumps(pages, ensure_ascii=False).replace("<", chr(92) + "u003c")}</script><script>{js}{nav}</script></body></html>', encoding="utf-8")
 

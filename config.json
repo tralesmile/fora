@@ -1,6 +1,6 @@
 {
-  "name": "Dobar Dom",
-  "url": "https://dobardom.com",
+  "name": "To Vredi",
+  "url": "https://tovredi.com",
   "contact": "",
   "analytics_token": "",
   "publish_per_day": 3,
@@ -25,6 +25,24 @@
     "gemini-3.6-flash",
     "gemini-3.5-flash-lite"
   ],
+  "categories": {
+    "kitchen": [
+      "Kitchen",
+      "Kuhinja"
+    ],
+    "storage": [
+      "Storage",
+      "Odlaganje"
+    ],
+    "cleaning": [
+      "Cleaning",
+      "Čišćenje"
+    ],
+    "light": [
+      "Lighting",
+      "Rasveta"
+    ]
+  },
   "searches": {
     "kitchen": [
       "digital kitchen scale",

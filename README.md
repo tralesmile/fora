@@ -1,14 +1,16 @@
-# Dobar Dom
+# To Vredi
 
-A site in English and Serbian with useful things for the home, chosen by buyer ratings and sales. It shows the full price
+A site in English and Serbian with useful things, chosen by buyer ratings and sales. It shows the full price
 with VAT and customs for Serbia, North Macedonia, Bosnia and Herzegovina and Montenegro, and earns from AliExpress affiliate links.
-"Dobar Dom" is a working name: change `name` and `url` in `config.json`.
+The name and address are `name` and `url` in `config.json`.
 
 ## It runs by itself
 
 Every day around 05:23-06:23 Skopje time: new prices, sold-out products removed, up to 3 new products online (12 on the first day), then a
 phone notification. Nobody approves anything. A product needs 94% positive ratings and 500 orders, passes a list of blocked types and
 brands, and an AI check. Tests run before every publish. If one fails, the old site stays online and the phone gets a message.
+
+To sell something new, add a category with its English and Serbian name to `categories` and its search words to `searches` in `config.json`.
 
 To take a product off the site, put the last part of its address into `hide` in `config.json`, for example `"hide": ["glass-oil-sprayer"]`.
 

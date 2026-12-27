@@ -68,6 +68,11 @@ class Site(unittest.TestCase):
     def test_both_languages_have_the_same_texts(self):
         self.assertEqual(set(build.T["en"]), set(build.T["sr"]))
 
+    def test_every_search_has_a_category_name(self):
+        cfg = json.loads((ROOT / "config.json").read_text())
+        self.assertEqual(set(cfg["searches"]), set(cfg["categories"]))
+        self.assertTrue(all(len(v) == 2 for v in cfg["categories"].values()))
+
     def test_hidden_product(self):
         cfg = json.loads((ROOT / "config.json").read_text()); cfg["hide"] = ["p1"]
         self.assertNotIn("/p/p1/", build.Site(cfg, [real(1), real(2)], TAX).all())
