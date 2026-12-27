@@ -1,0 +1,62 @@
+{
+  "name": "Dobar Dom",
+  "url": "https://dobardom.com",
+  "contact": "",
+  "analytics_token": "",
+  "publish_per_day": 3,
+  "publish_first_day": 12,
+  "max_live": 300,
+  "hide": [],
+  "countries": [
+    "RS",
+    "MK",
+    "BA",
+    "ME"
+  ],
+  "min_rating": 94,
+  "min_orders": 500,
+  "price": [
+    2,
+    60
+  ],
+  "min_countries": 2,
+  "gemini_models": [
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite"
+  ],
+  "searches": {
+    "kitchen": [
+      "digital kitchen scale",
+      "glass oil sprayer 470ml",
+      "air fryer silicone liner",
+      "kitchen scraper soft blade",
+      "silicone stretch lids",
+      "vegetable chopper"
+    ],
+    "storage": [
+      "fridge egg storage drawer",
+      "desk organizer drawers",
+      "vacuum storage bags clothes",
+      "spice drawer organizer expandable",
+      "fridge organizer bins",
+      "under sink pot rack"
+    ],
+    "cleaning": [
+      "rechargeable lint remover",
+      "electric spin scrubber",
+      "keyboard earbuds cleaning kit",
+      "microfiber mop pads",
+      "shower squeegee",
+      "dish brush rechargeable"
+    ],
+    "light": [
+      "motion sensor night light rechargeable",
+      "led light bar rechargeable magnetic",
+      "solar motion sensor light clip",
+      "under cabinet light wireless",
+      "sunset lamp",
+      "solar string lights outdoor"
+    ]
+  }
+}

@@ -1,0 +1,36 @@
+name: Daily finds and prices
+on:
+  schedule: [{cron: "23 4 * * *"}]
+  workflow_dispatch:
+permissions: {contents: write}
+concurrency: {group: site, cancel-in-progress: false}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Look up products and prices
+        id: find
+        continue-on-error: true
+        env:
+          ALI_APP_KEY: ${{ secrets.ALI_APP_KEY }}
+          ALI_APP_SECRET: ${{ secrets.ALI_APP_SECRET }}
+          ALI_TRACKING_ID: ${{ secrets.ALI_TRACKING_ID }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+        run: python -m finder.daily
+      - name: Save
+        run: bash .github/save.sh "Daily finds and prices"
+      - name: Test and put it online
+        run: bash .github/deploy.sh
+      - name: Tell the owner
+        run: python -m finder.tell daily
+      - name: Something broke
+        if: failure()
+        run: python -m finder.tell problem "The daily job stopped. The site stays online as it was."
